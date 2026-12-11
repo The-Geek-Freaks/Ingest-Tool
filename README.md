@@ -247,6 +247,14 @@ Logs werden standardmäßig in `./logs` gespeichert. Das Log-Level kann in der `
 - Error-Logs: `logs/error.log`
 - Transfer-Logs: `logs/transfer.log`
 
+## ☕ Spenden
+
+Das Ingest-Tool ist kostenlos und quelloffen. Wer die Weiterentwicklung unterstützen möchte:
+
+- [Ko-fi](https://ko-fi.com/thegeekfreaks)
+- [PayPal](https://thegeekfreaks.de/spenden-2/)
+- [YouTube-Kanalmitgliedschaft](https://www.youtube.com/channel/UCFWYwf9rNEnL3mmNSNXSL3Q/join)
+
 ## 📄 Lizenz
 
 Dieses Projekt ist unter der GNU General Public License v3.0 (GPLv3) lizenziert - siehe [LICENSE](LICENSE) für Details.
