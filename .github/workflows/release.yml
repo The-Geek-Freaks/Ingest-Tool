@@ -2,8 +2,6 @@ name: release builds
 
 # Builds the stand-alone programs and attaches them to a release.
 on:
-  push:
-    branches: [rework]
   release:
     types: [published]
   workflow_dispatch:
