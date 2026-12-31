@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tgf-ingest-tool"
-version = "0.3.0"
+version = "0.3.1"
 description = "Copies footage from cards and drives into your folders, verified. Windows, Linux, macOS."
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }

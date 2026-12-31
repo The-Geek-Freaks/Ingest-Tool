@@ -83,6 +83,21 @@ def test_plan_ignores_incomplete_rules_and_own_target(tmp_path):
         assert [job.source.name for job in jobs] == ["new.mp4"], "the archive inside the source must not be ingested again"
 
 
+def test_plan_target_above_or_at_the_source(tmp_path):
+    source = tmp_path / "import"
+    write(source / "DCIM" / "clip.mov")
+    write(source / "top.mov")
+
+    def targets(target, options=Options()):
+        return sorted(str(job.target.relative_to(tmp_path)).replace(os.sep, "/")
+                      for job in plan(source, [Rule((".mov",), str(target))], options))
+
+    assert targets(tmp_path) == ["clip.mov", "top.mov"], "the target may be the parent of the source"
+    assert targets(tmp_path, Options(keep_structure=True)) == ["DCIM/clip.mov", "top.mov"]
+    assert targets(source) == ["import/clip.mov"], "flattening into the source folder; top.mov is already there"
+    assert targets(source, Options(keep_structure=True)) == [], "every file is already where it would go"
+
+
 @pytest.mark.skipif(os.name == "nt", reason="symbolic links need extra rights on Windows")
 def test_plan_does_not_follow_links(tmp_path):
     card = tmp_path / "card"

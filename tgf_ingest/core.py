@@ -192,8 +192,9 @@ def plan(source_root, rules: list, options: Options, label: str = "", files: Opt
             size = path.stat().st_size
         except OSError:
             continue
-        if _is_below(Path(os.path.abspath(path)), Path(os.path.abspath(folder))):
-            continue                         # already inside its own target folder
+        archive = Path(os.path.abspath(folder))
+        if archive != absolute_root and _is_below(archive, absolute_root) and _is_below(Path(os.path.abspath(path)), archive):
+            continue                         # an earlier copy inside an archive that lies in the source
         if options.keep_structure:
             try:
                 folder = folder / path.parent.relative_to(root)

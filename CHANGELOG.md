@@ -3,6 +3,11 @@
 All notable changes to the Ingest-Tool are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.3.1] - 2026-12-31
+
+### Fixed
+- **Nothing was copied when the target folder was the source folder itself or one of its parents** (for example ingesting `D:/Import` into `D:/`): every file counted as "already in its target folder" and the run ended with "no files match the rules". Only copies inside an archive that lies within the source are left out now.
+
 ## [0.3.0] - 2026-12-31
 
 A new program under the old name. The copy engine, the drive detection and the window were written from scratch, around one promise: a file that is reported as copied exists completely at the destination, with the same content as the source, and no file that was already there has been changed.
