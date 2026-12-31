@@ -224,7 +224,19 @@ def test_run_reports_progress_and_summary(tmp_path):
     assert (summary.copied, summary.skipped, summary.failed, summary.ok) == (4, 1, 0, True)
     assert summary.bytes_copied == 2000 + 3000 + 4000 + 5000
     assert ticks[-1] == (15000, 15000) and all(a[0] <= b[0] for a, b in zip(ticks, ticks[1:]))
+    assert all(total == 15000 and 0 <= done <= total for done, total in ticks)
     assert [state for _, state in events].count(COPIED) == 4
+
+
+def test_reading_back_counts_as_progress(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "CHUNK", 1000)
+    source = write(tmp_path / "card" / "big.mov", os.urandom(10_000))
+    for options, blocks in ((Options(verify=True), 20), (Options(verify=False), 10)):
+        ticks = []
+        out = tmp_path / ("verified" if options.verify else "plain")
+        summary = run([Job(source, out / "big.mov", 10_000)], options, None, None, lambda done, total: ticks.append(done))
+        assert summary.copied == 1 and ticks[-1] == 10_000
+        assert len([t for t in ticks if 0 < t]) >= blocks, "progress moves while the copy is read back"
 
 
 def test_run_stops_quickly_when_the_card_is_pulled(tmp_path, monkeypatch):

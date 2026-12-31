@@ -226,6 +226,39 @@ def test_window_starts_by_itself_for_a_new_removable_drive(window, tmp_path):
     assert window.worker is None, "the same drive is not ingested again while it stays connected"
 
 
+def test_window_ingests_a_card_that_arrives_during_a_run(window, tmp_path, monkeypatch):
+    from tgf_ingest import core
+
+    monkeypatch.setattr(core, "CHUNK", 2000)
+    first, second, out = tmp_path / "A", tmp_path / "B", tmp_path / "out"
+    for index in range(60):
+        write(first / f"a{index:02d}.mov", os.urandom(20_000))
+    write(second / "b.mov", b"second card")
+    set_rules(window, [(".mov", out / "{label}")])
+    window.auto_box.setChecked(True)
+    window.fake["drives"] = [Drive(str(first), "A", True, 10, 5)]
+    window.refresh_drives()
+    assert window.worker is not None
+    window.fake["drives"].append(Drive(str(second), "B", True, 10, 5))
+    window.refresh_drives()                           # the second card is plugged in while the first is copied
+    assert wait_until(window, lambda: (out / "B" / "b.mov").exists() and window.worker is None)
+    assert len(list((out / "A").iterdir())) == 60 and (out / "B" / "b.mov").read_bytes() == b"second card"
+
+
+def test_window_recovers_from_an_unexpected_error(window, tmp_path, monkeypatch):
+    from tgf_ingest import gui
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(gui, "plan", broken)
+    set_rules(window, [(".mov", tmp_path / "out")])
+    window.add_folder(str(tmp_path))
+    window.start()
+    assert wait_until(window, lambda: window.worker is None)
+    assert "boom" in window.status.text() and window.start_button.isEnabled() and not window.cancel_button.isEnabled()
+
+
 def test_window_remembers_unticked_drives_and_settings(window, tmp_path):
     from PySide6.QtCore import Qt
 

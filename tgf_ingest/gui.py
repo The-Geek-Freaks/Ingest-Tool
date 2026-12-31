@@ -58,6 +58,7 @@ class Worker(QThread):
     job_changed = Signal(int, object)   # index, Job
     progress = Signal(object, object)   # bytes done, bytes total
     done = Signal(object)               # Summary, or None if nothing matched
+    crashed = Signal(str)               # an error nobody expected; the run is over
 
     def __init__(self, sources, rules, options, parent=None):
         super().__init__(parent)
@@ -66,14 +67,17 @@ class Worker(QThread):
         self._last_emit = 0.0
 
     def run(self):  # noqa: D102 - QThread entry point
-        jobs = []
-        for root, label, files in self.sources:
-            jobs.extend(plan(root, self.rules, self.options, label, files))
-        self.planned.emit(jobs)
-        if not jobs:
-            self.done.emit(None)
-            return
-        self.done.emit(run(jobs, self.options, self.cancel_event, self.job_changed.emit, self._progress))
+        try:
+            jobs = []
+            for root, label, files in self.sources:
+                jobs.extend(plan(root, self.rules, self.options, label, files))
+            self.planned.emit(jobs)
+            if not jobs:
+                self.done.emit(None)
+                return
+            self.done.emit(run(jobs, self.options, self.cancel_event, self.job_changed.emit, self._progress))
+        except Exception as exc:  # noqa: BLE001 - the window must get its buttons back whatever happens
+            self.crashed.emit(f"{type(exc).__name__}: {exc}")
 
     def _progress(self, done, total):
         now = time.monotonic()
@@ -411,12 +415,16 @@ class MainWindow(QMainWindow):
     def refresh_drives(self, initial: bool = False):
         drives = self.drive_provider()
         paths = {d.path for d in drives}
-        new = [d for d in drives if d.path not in self.known_drives]
-        self.known_drives = paths
         self.drives = drives
         self.ticked_fixed &= paths
         self._render_sources(force=False)
-        if initial or self.worker is not None:
+        if self.worker is not None:
+            # A card that arrives during a run stays "new": it is looked at again when the run ends.
+            self.known_drives &= paths
+            return
+        new = [d for d in drives if d.path not in self.known_drives]
+        self.known_drives = paths
+        if initial:
             return
         fresh = [d for d in new if d.removable and d.path not in self.settings.ignored]
         if fresh:
@@ -540,6 +548,7 @@ class MainWindow(QMainWindow):
         self.worker.job_changed.connect(self._job_changed)
         self.worker.progress.connect(self._progress)
         self.worker.done.connect(self._done)
+        self.worker.crashed.connect(self._crashed)
         self.start_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.started = time.monotonic()
@@ -601,6 +610,14 @@ class MainWindow(QMainWindow):
                                      cancelled=summary.cancelled, size=human_size(summary.bytes_copied),
                                      time=human_time(summary.seconds)))
         self.refresh_drives()
+
+    def _crashed(self, message: str):
+        worker, self.worker = self.worker, None
+        if worker is not None:
+            worker.wait(5000)
+        self.start_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self.status.setText(message)
 
     def closeEvent(self, event):  # noqa: N802 - Qt name
         self.timer.stop()

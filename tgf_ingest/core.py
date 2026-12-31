@@ -255,7 +255,8 @@ def copy_job(job: Job, options: Options, cancel: Optional[threading.Event] = Non
              progress: Optional[Callable] = None) -> Job:
     """Copy one file. Sets job.state, job.message and job.final_target; never raises.
 
-    progress(bytes) is called for every block that was read from the source.
+    progress(bytes) is called for every block that is read, from the source and,
+    with verification, from the copy; a verified file therefore reports twice its size.
     """
     part = None
     try:
@@ -275,11 +276,11 @@ def copy_job(job: Job, options: Options, cancel: Optional[threading.Event] = Non
                 target = free_name(target)
             elif target.stat().st_size == stat.st_size:
                 if not options.verify:
-                    return _done(job, SKIPPED, "exists with the same size", target, progress, stat.st_size)
-                source_digest = file_digest(source, cancel)
-                if file_digest(target, cancel) == source_digest:
+                    return _done(job, SKIPPED, "exists with the same size", target)
+                source_digest = file_digest(source, cancel, progress)
+                if file_digest(target, cancel, progress) == source_digest:
                     _delete_source(job, options)
-                    return _done(job, SKIPPED, "identical file exists", target, progress, stat.st_size)
+                    return _done(job, SKIPPED, "identical file exists", target)
                 target = free_name(target)
             else:
                 target = free_name(target)
@@ -311,7 +312,7 @@ def copy_job(job: Job, options: Options, cancel: Optional[threading.Event] = Non
         written = part.stat().st_size
         if written != stat.st_size:
             raise IngestError(f"size differs after copying ({written} of {stat.st_size} bytes)")
-        if options.verify and file_digest(part, cancel) != digest.hexdigest():
+        if options.verify and file_digest(part, cancel, progress) != digest.hexdigest():
             raise IngestError("checksum of the copy differs from the source")
         try:
             os.utime(part, (stat.st_atime, stat.st_mtime))
@@ -339,9 +340,7 @@ def copy_job(job: Job, options: Options, cancel: Optional[threading.Event] = Non
     return job
 
 
-def _done(job, state, message, target, progress, size):
-    if progress:
-        progress(size)
+def _done(job, state, message, target):
     job.state, job.message, job.final_target = state, message, target
     return job
 
@@ -364,19 +363,24 @@ def run(jobs: list, options: Options, cancel: Optional[threading.Event] = None,
     """Copy the jobs one after the other.
 
     on_job(index, job) is called when a job starts (state pending) and when it
-    ends; on_progress(done_bytes, total_bytes) after every block. If the folder
+    ends; on_progress(done_bytes, total_bytes) after every block, in bytes of
+    source data (reading a copy back counts as the second half of its file). If the folder
     of a source disappears (card pulled), the remaining jobs fail at once
     instead of each waiting for its own error.
     """
     summary = Summary()
     total = sum(job.size for job in jobs)
-    done = [0]
+    weight = 2 if options.verify else 1      # a verified file is read twice
+    done = [0]                               # in bytes read, i.e. weight times the data
     started = time.monotonic()
+
+    def report():
+        if on_progress:
+            on_progress(min(done[0] // weight, total), total)
 
     def advance(count):
         done[0] += count
-        if on_progress:
-            on_progress(min(done[0], total), total)
+        report()
 
     gone = None
     for index, job in enumerate(jobs):
@@ -391,9 +395,8 @@ def run(jobs: list, options: Options, cancel: Optional[threading.Event] = None,
             copy_job(job, options, cancel, advance)
             if job.state == FAILED and not os.path.exists(job.source.parent):
                 gone = _missing_root(job.source)
-        done[0] = before + job.size          # a failed or skipped job counts as handled
-        if on_progress:
-            on_progress(min(done[0], total), total)
+        done[0] = before + job.size * weight  # a failed or skipped job counts as handled
+        report()
         if job.state == COPIED:
             summary.copied += 1
             summary.bytes_copied += job.size
