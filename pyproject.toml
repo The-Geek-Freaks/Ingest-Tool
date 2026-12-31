@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tgf-ingest-tool"
+version = "0.3.0"
+description = "Copies footage from cards and drives into your folders, verified. Windows, Linux, macOS."
+readme = "README.md"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "TheGeekFreaks" }]
+requires-python = ">=3.9"
+dependencies = ["PySide6-Essentials>=6.5"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Topic :: Multimedia :: Video",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/The-Geek-Freaks/Ingest-Tool"
+Issues = "https://github.com/The-Geek-Freaks/Ingest-Tool/issues"
+
+[project.scripts]
+ingest-tool = "tgf_ingest.cli:main"
+
+[tool.setuptools]
+packages = ["tgf_ingest"]
+
+[tool.setuptools.package-data]
+tgf_ingest = ["icon.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

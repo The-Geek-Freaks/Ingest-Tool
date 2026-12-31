@@ -1,0 +1,77 @@
+name: release builds
+
+# Builds the stand-alone programs and attaches them to a release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the builds to (empty: build only)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, asset: IngestTool-Windows.zip }
+          - { name: macOS, os: macos-latest, asset: IngestTool-macOS.zip }
+          - { name: Linux, os: ubuntu-22.04, asset: IngestTool-Linux.tar.gz }
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Libraries Qt needs on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libxcb-cursor0
+      - name: Install
+        run: pip install . pyinstaller
+      - name: Build
+        shell: bash
+        run: |
+          printf 'import sys\nfrom tgf_ingest.cli import main\nsys.exit(main())\n' > launcher.py
+          sep=":"; [ "$RUNNER_OS" = "Windows" ] && sep=";"
+          pyinstaller --noconfirm --clean --windowed --name IngestTool --add-data "tgf_ingest/icon.png${sep}tgf_ingest" launcher.py
+      - name: Check the build (copies files and builds the window)
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          case "$RUNNER_OS" in
+            Windows) exe="dist/IngestTool/IngestTool.exe" ;;
+            macOS)   exe="dist/IngestTool.app/Contents/MacOS/IngestTool" ;;
+            *)       exe="dist/IngestTool/IngestTool" ;;
+          esac
+          mkdir -p check/card/DCIM && echo footage > check/card/DCIM/clip.mov
+          "$exe" copy check/card --rule ".mov=check/out/{label}"
+          cmp check/card/DCIM/clip.mov check/out/card/clip.mov
+          "$exe" selftest
+      - name: Pack
+        shell: bash
+        run: |
+          cd dist
+          case "$RUNNER_OS" in
+            Windows) 7z a "../${{ matrix.asset }}" IngestTool > /dev/null ;;
+            macOS)   ditto -c -k --keepParent IngestTool.app "../${{ matrix.asset }}" ;;
+            *)       tar -czf "../${{ matrix.asset }}" IngestTool ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+      - name: Attach to the release
+        if: env.TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "${{ matrix.asset }}" --clobber --repo "$GITHUB_REPOSITORY"
